@@ -6,6 +6,8 @@ Course Instructor: Prof. Laxmeesha Somappa
 
 This repository contains the solutions for the given assignments and lab experiments with the required documents.
 
+Drive Folder [Link 🔗](https://drive.google.com/drive/folders/10rscTHPHLFJ506bsRMlqKFpitwJ7qiu2?usp=drive_link)
+
 ## Resources
 
 - [CCS Installation 🔗](https://ee705-vlsi-design-lab.readthedocs.io/en/latest/Vivado_Installtion/index.html)
