@@ -12,5 +12,14 @@
 **/.cproject
 **/.project
 
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.log
+*.tmp
+*.bak
+*.swp
+
 resources/
 RemoteSystemsTempFiles/
