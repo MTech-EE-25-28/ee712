@@ -60,17 +60,23 @@ def median9(v):
 #  3×3 MEDIAN FILTER  —  Streaming line-buffer architecture
 #
 #  Hardware model:
-#    line_buf_0  →  Row RAM 0  (oldest row,   age = 2)
-#    line_buf_1  →  Row RAM 1  (previous row, age = 1)
-#    cur_row     →  Input pixel shift register (current row, age = 0)
+#    line_buf_1  →  Row RAM 1  (previous row,   age = 1)
+#    line_buf_2  →  Row RAM 2  (oldest row,      age = 2)
+#    shift regs  →  bot0/bot1/bot2 = cols c-2, c-1, c of current row
 #    win[0..8]   →  3×3 pixel register window (9 flip-flops)
 #    sort9 block →  Combinational odd-even transposition network
 #
-#  Latency  : 1 row — output for row r is produced when row r+1 arrives.
-#  Borders  : first/last row and first/last column pass through unchanged.
+#  Border policy (matches Verilog interior = row_count>=2 && col_count>=2):
+#    Rows 0, 1           : pass through unchanged
+#    Cols 0, 1 (rows≥2)  : pass through unchanged
+#    All other positions : median of rows[r-2..r], cols[c-2..c]  (bottom-right anchored)
+#
+#  Output is in row-major streaming order: output[r][c] corresponds to input[r][c].
 def median_filter(gray, width, height):
     """
-    3x3 median filter — pure integer arithmetic, zero library calls.
+    3x3 median filter — exact hardware model.
+    Window: bottom-right anchored at (r,c) using rows r-2..r, cols c-2..c.
+    Border: rows 0,1 and cols 0,1 pass through unchanged.
 
     Parameters:
     gray   : flat list of uint8 pixel values, row-major (length = width * height)
@@ -82,50 +88,23 @@ def median_filter(gray, width, height):
     """
     out = [0] * (width * height)
 
-    # Initialise line buffers (HW: pre-load first two rows into row RAMs)
-    line_buf_0 = list(gray[0 * width : 1 * width])   # row 0  (oldest)
-    line_buf_1 = list(gray[1 * width : 2 * width])   # row 1  (previous)
-
-    # Border: first row passes through unchanged
-    for col in range(width):
-        out[col] = gray[col]
-
-    # Stream rows 2 … height-1; produce output for rows 1 … height-2
-    for row in range(2, height):
-        cur_row = list(gray[row * width : (row + 1) * width])
-        out_row = row - 1           # the row whose output we produce this cycle
-
-        # Border columns pass through unchanged (HW: mux selects bypass)
-        out[out_row * width]             = gray[out_row * width]
-        out[out_row * width + width - 1] = gray[out_row * width + width - 1]
-
-        for col in range(1, width - 1):
-            # Build 3×3 window — row-major, top-left → bottom-right
-            # win[0..2] = top row (line_buf_0), win[3..5] = mid (line_buf_1),
-            # win[6..8] = bottom row (cur_row)
-            win = [
-                line_buf_0[col - 1], line_buf_0[col], line_buf_0[col + 1],
-                line_buf_1[col - 1], line_buf_1[col], line_buf_1[col + 1],
-                cur_row   [col - 1], cur_row   [col], cur_row   [col + 1],
-            ]
-            out[out_row * width + col] = median9(win)
-
-        # Advance line buffers (HW: ping-pong / circular row-RAM pointer)
-        line_buf_0 = line_buf_1
-        line_buf_1 = cur_row
-
-    # Border: last row passes through unchanged
-    for col in range(width):
-        out[(height - 1) * width + col] = gray[(height - 1) * width + col]
+    for r in range(height):
+        for c in range(width):
+            idx = r * width + c
+            if r < 2 or c < 2:
+                # Border: pass through unchanged
+                out[idx] = gray[idx]
+            else:
+                # Interior: 3×3 window bottom-right anchored at (r, c)
+                # rows r-2, r-1, r  ×  cols c-2, c-1, c
+                win = [
+                    gray[(r-2)*width + c-2], gray[(r-2)*width + c-1], gray[(r-2)*width + c],
+                    gray[(r-1)*width + c-2], gray[(r-1)*width + c-1], gray[(r-1)*width + c],
+                    gray[ r   *width + c-2], gray[ r   *width + c-1], gray[ r   *width + c],
+                ]
+                out[idx] = median9(win)
 
     return out
-
-def save_gray_txt(gray, width, height, file_path):
-    """Write pixel values to a text file, one row per line (human-readable)."""
-    with open(file_path, 'w') as f:
-        for row in range(height):
-            line = ' '.join(str(gray[row * width + col]) for col in range(width))
-            f.write(line + '\n')
 
 def save_hex(gray, file_path):
     """
@@ -141,7 +120,7 @@ def flat_to_cv2_gray(gray, width, height):
 
 #  main function
 def main():
-    image_path = 'assets/noisy.jpeg'
+    image_path = './scripts/assets/noisy.jpeg'
 
     bgr_img = cv2.imread(image_path, cv2.IMREAD_COLOR)
     if bgr_img is None:
@@ -154,12 +133,20 @@ def main():
 
     # Grayscale conversion
     gray = grayscale_convert(img_rgb_flat, width, height)
-    save_gray_txt(gray, width, height, 'assets/grayscale_image.txt')
-    save_hex(gray, 'assets/gray_input.hex')
+    save_hex(gray, './Verilog/dumps/gray_input.hex')
 
-    # 3×3 median filter (sorting network, no libraries)
+    # 3×3 median filter (border pixels pass through unchanged)
     filtered = median_filter(gray, width, height)
-    save_hex(filtered, 'assets/gray_filtered.hex')   # $readmemh expected output (golden reference)
+    save_hex(filtered, './Verilog/dumps/gray_filtered.hex')   # $readmemh golden reference
+
+    # Verify pixel counts
+    expected = width * height
+    for label, path in [('gray_input.hex',    './Verilog/dumps/gray_input.hex'),
+                        ('gray_filtered.hex', './Verilog/dumps/gray_filtered.hex')]:
+        with open(path) as fh:
+            count = sum(1 for line in fh if line.strip())
+        status = 'OK' if count == expected else 'MISMATCH!'
+        print(f"{label}: {count} entries (expected {width}x{height}={expected}) — {status}")
 
     # Reconstruct numpy arrays for display
     gray_img     = flat_to_cv2_gray(gray, width, height)
