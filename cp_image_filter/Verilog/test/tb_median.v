@@ -1,15 +1,15 @@
 `timescale 1ns/1ps
 
-// testbench for the pipelined sort module.
-module tb_sort;
+// testbench for the pipelined median module.
+module tb_median;
 
 // DUT signals
-reg        clk, rst, start;
+reg        clk, reset, en, start;
 reg  [7:0] p0, p1, p2, p3, p4, p5, p6, p7, p8;
 wire [7:0] median;
 
-sort dut (
-    .clk(clk), .rst(rst), .start(start),
+median dut (
+    .clk(clk), .reset(reset), .en(en),  .start(start),
     .in_pixel_0(p0), .in_pixel_1(p1), .in_pixel_2(p2),
     .in_pixel_3(p3), .in_pixel_4(p4), .in_pixel_5(p5),
     .in_pixel_6(p6), .in_pixel_7(p7), .in_pixel_8(p8),
@@ -32,26 +32,25 @@ task apply_and_check;
         // Drive inputs
         p0=i0; p1=i1; p2=i2; p3=i3; p4=i4;
         p5=i5; p6=i6; p7=i7; p8=i8;
-        @(posedge clk); // sample inputs on clock edge
-        // Wait 10 pipeline cycles for result
-        // repeat (10) @(posedge clk);
-        // #1; // sample after clock edge
-        // if (median === expected) begin
-        //     $display("PASS [%0d] median=%0d", label, median);
-        //     pass = pass + 1;
-        // end else begin
-        //     $display("FAIL [%0d] got=%0d expected=%0d", label, median, expected);
-        //     fail = fail + 1;
-        // end
+        // Wait 6 cycle for result
+        repeat (6+2) @(posedge clk);
+        #1; // sample after clock edge
+        if (median === expected) begin
+            $display("PASS [%0d] median=%0d", label, median);
+            pass = pass + 1;
+        end else begin
+            $display("FAIL [%0d] got=%0d expected=%0d", label, median, expected);
+            fail = fail + 1;
+        end
     end
 endtask
 
 initial begin
     // Reset
-    rst = 1; start = 0;
+    reset = 0; en = 0; start = 0;
     p0=0; p1=0; p2=0; p3=0; p4=0; p5=0; p6=0; p7=0; p8=0;
     repeat (3) @(posedge clk);
-    rst = 0; start = 1;
+    reset = 1; en = 1; start = 1;
     @(posedge clk);
 
     // Test 1: ascending [1..9] => sorted [1,2,3,4,5,6,7,8,9], median=5
@@ -82,8 +81,8 @@ end
 
 // Optional: dump waveforms
 initial begin
-    $dumpfile("./Verilog/dumps/tb_sort.vcd");
-    $dumpvars(0, tb_sort);
+    $dumpfile("./Verilog/dumps/tb_median.vcd");
+    $dumpvars(0, tb_median);
 end
 
 endmodule
