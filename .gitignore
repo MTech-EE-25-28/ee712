@@ -21,5 +21,6 @@ __pycache__/
 *.bak
 *.swp
 
+tb_image_filter.vcd
 resources/
 RemoteSystemsTempFiles/

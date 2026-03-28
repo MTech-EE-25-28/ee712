@@ -7,7 +7,7 @@
 // cmp_swap port order: (a, b, max, min) - ascending sort
 // after swap: lower-index position receives min, higher receives max
 module median (
-    input  wire        clk, reset, en, start,
+    input  wire        clk, reset, start,
     input  wire [7:0]  in_pixel_0, in_pixel_1, in_pixel_2,
     input  wire [7:0]  in_pixel_3, in_pixel_4, in_pixel_5,
     input  wire [7:0]  in_pixel_6, in_pixel_7, in_pixel_8,
@@ -22,7 +22,7 @@ always @(posedge clk) begin
         rs0_v0 <= 8'd0; rs0_v1 <= 8'd0; rs0_v2 <= 8'd0; rs0_v3 <= 8'd0;
         rs0_v4 <= 8'd0; rs0_v5 <= 8'd0; rs0_v6 <= 8'd0; rs0_v7 <= 8'd0;
         rs0_v8 <= 8'd0;
-    end else if (en) begin
+    end else begin
         rs0_v0 <= in_pixel_0; rs0_v1 <= in_pixel_1; rs0_v2 <= in_pixel_2;
         rs0_v3 <= in_pixel_3; rs0_v4 <= in_pixel_4; rs0_v5 <= in_pixel_5;
         rs0_v6 <= in_pixel_6; rs0_v7 <= in_pixel_7; rs0_v8 <= in_pixel_8;
@@ -53,7 +53,7 @@ always @(posedge clk) begin
         rs2_v0 <= 8'd0; rs2_v1 <= 8'd0; rs2_v2 <= 8'd0; rs2_v3 <= 8'd0;
         rs2_v4 <= 8'd0; rs2_v5 <= 8'd0; rs2_v6 <= 8'd0; rs2_v7 <= 8'd0;
         rs2_v8 <= 8'd0;
-    end else if (en) begin
+    end else begin
         rs2_v0 <= s2_v0; rs2_v1 <= s2_v1; rs2_v2 <= s2_v2; rs2_v3 <= s2_v3;
         rs2_v4 <= s2_v4; rs2_v5 <= s2_v5; rs2_v6 <= s2_v6; rs2_v7 <= s2_v7;
         rs2_v8 <= s2_v8;
@@ -66,7 +66,7 @@ cmp_swap cs3_0 (rs2_v0, rs2_v1, s3_v1, s3_v0);
 cmp_swap cs3_1 (rs2_v2, rs2_v3, s3_v3, s3_v2);
 cmp_swap cs3_2 (rs2_v4, rs2_v5, s3_v5, s3_v4);
 cmp_swap cs3_3 (rs2_v6, rs2_v7, s3_v7, s3_v6);
-wire [7:0] s3_v8 = s2_v8;
+wire [7:0] s3_v8 = rs2_v8;
 
 // Stage 4 : Odd  — pass 0;  cs(1,2)  cs(3,4)  cs(5,6)  cs(7,8)
 wire [7:0] s4_v1, s4_v2, s4_v3, s4_v4, s4_v5, s4_v6, s4_v7, s4_v8;
@@ -76,7 +76,7 @@ cmp_swap cs4_2 (s3_v5, s3_v6, s4_v6, s4_v5);
 cmp_swap cs4_3 (s3_v7, s3_v8, s4_v8, s4_v7);
 wire [7:0] s4_v0 = s3_v0;
 
-// pipeline stage 2
+// pipeline stage 1
 reg [7:0] rs4_v0, rs4_v1, rs4_v2, rs4_v3, rs4_v4, rs4_v5, rs4_v6, rs4_v7, rs4_v8;
 
 always @(posedge clk) begin
@@ -84,7 +84,7 @@ always @(posedge clk) begin
         rs4_v0 <= 8'd0; rs4_v1 <= 8'd0; rs4_v2 <= 8'd0; rs4_v3 <= 8'd0;
         rs4_v4 <= 8'd0; rs4_v5 <= 8'd0; rs4_v6 <= 8'd0; rs4_v7 <= 8'd0;
         rs4_v8 <= 8'd0;
-    end else if (en) begin
+    end else begin
         rs4_v0 <= s4_v0; rs4_v1 <= s4_v1; rs4_v2 <= s4_v2; rs4_v3 <= s4_v3;
         rs4_v4 <= s4_v4; rs4_v5 <= s4_v5; rs4_v6 <= s4_v6; rs4_v7 <= s4_v7;
         rs4_v8 <= s4_v8;
@@ -115,7 +115,7 @@ always @(posedge clk) begin
         rs6_v0 <= 8'd0; rs6_v1 <= 8'd0; rs6_v2 <= 8'd0; rs6_v3 <= 8'd0;
         rs6_v4 <= 8'd0; rs6_v5 <= 8'd0; rs6_v6 <= 8'd0; rs6_v7 <= 8'd0;
         rs6_v8 <= 8'd0;
-    end else if (en) begin
+    end else begin
         rs6_v0 <= s6_v0; rs6_v1 <= s6_v1; rs6_v2 <= s6_v2; rs6_v3 <= s6_v3;
         rs6_v4 <= s6_v4; rs6_v5 <= s6_v5; rs6_v6 <= s6_v6; rs6_v7 <= s6_v7;
         rs6_v8 <= s6_v8;
@@ -144,7 +144,7 @@ reg [7:0] rs8_v4, rs8_v5;
 always @(posedge clk) begin
     if (!reset) begin
         rs8_v4 <= 8'd0; rs8_v5 <= 8'd0;
-    end else if (en) begin
+    end else begin
         rs8_v4 <= s8_v4; rs8_v5 <= s8_v5;
     end
 end
@@ -156,8 +156,8 @@ cmp_swap cs9_2 (rs8_v4, rs8_v5, s9_max_unused, s9_v4_comb);
 // pipeline stage 5 (output)
 reg [7:0] out_reg;
 always @(posedge clk) begin
-    if (!reset)       out_reg <= 8'd0;
-    else if (en)      out_reg <= s9_v4_comb;
+    if (!reset)  out_reg <= 8'd0;
+    else         out_reg <= s9_v4_comb;
 end
 
 assign out_pixel = out_reg;
