@@ -39,10 +39,8 @@ module axi_image_wrapper #(
     input  wire        m00_axis_tready
 );
 
-// -----------------------------------------------------------------------
 // RGB → Grayscale  (BT.601 integer approximation, coefficients sum to 256)
 //   gray ≈ (77·R + 150·G + 29·B) >> 8
-// -----------------------------------------------------------------------
 wire [7:0]  pix_R = s01_axis_tdata[31:24];
 wire [7:0]  pix_G = s01_axis_tdata[23:16];
 wire [7:0]  pix_B = s01_axis_tdata[15:8];
@@ -50,20 +48,16 @@ wire [7:0]  pix_B = s01_axis_tdata[15:8];
 wire [15:0] gray_temp = (77 * pix_R) + (150 * pix_G) + (29 * pix_B);
 wire [7:0]  gray      = gray_temp[15:8];   // >> 8
 
-// -----------------------------------------------------------------------
 // image_filter AXI4-Stream master outputs (8-bit filtered pixel)
-// -----------------------------------------------------------------------
 wire        filt_tvalid;
 wire        filt_tready;   // driven back into image_filter
 wire [7:0]  filt_tdata;
 wire        filt_tlast;
 wire        filt_tuser;
 
-// -----------------------------------------------------------------------
 // image_filter instantiation
 // Slave input  : gray pixel from RGB→gray conversion above
 // Master output: 8-bit median-filtered gray pixel
-// -----------------------------------------------------------------------
 image_filter #(
     .WIDTH (WIDTH),
     .HEIGHT(HEIGHT)
@@ -86,11 +80,9 @@ image_filter #(
     .m_axis_tuser   (filt_tuser)
 );
 
-// -----------------------------------------------------------------------
 // Output register slice
 // Absorbs one cycle of backpressure from the downstream DMA.
 // filt_tready = 1 when the register is empty OR downstream is consuming.
-// -----------------------------------------------------------------------
 reg [31:0] out_data_reg;
 reg        out_valid_reg;
 reg        out_last_reg;
