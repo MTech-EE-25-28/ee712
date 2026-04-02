@@ -1,0 +1,127 @@
+from pynq import Overlay
+from pynq import allocate
+import pynq.lib.dma
+
+import numpy as np
+import cv2
+import matplotlib.pyplot as plt
+
+
+
+# -------------------------------
+# 1. Load Overlay
+# -------------------------------
+overlay = Overlay('/home/xilinx/adder32.bit')   # your bitstream
+dma = overlay.axi_dma_0
+
+print("Overlay loaded")
+
+
+
+
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+
+# -------------------------------
+# Function to add salt-and-pepper noise
+# -------------------------------
+def add_salt_and_pepper_noise(image, salt_prob=0.02, pepper_prob=0.02):
+    noisy_image = image.copy()
+    H, W, C = noisy_image.shape
+    
+    # Salt (white pixels)
+    salt_mask = np.random.rand(H, W) < salt_prob
+    noisy_image[salt_mask] = 255
+    
+    # Pepper (black pixels)
+    pepper_mask = np.random.rand(H, W) < pepper_prob
+    noisy_image[pepper_mask] = 0
+    
+    return noisy_image
+
+# -------------------------------
+# Capture frame from webcam
+# -------------------------------
+cap = cv2.VideoCapture(0)  # 0 = default webcam
+ret, frame = cap.read()
+cap.release()
+
+if not ret:
+    raise RuntimeError("Failed to capture image from webcam!")
+
+# -------------------------------
+# Add salt-and-pepper noise
+# -------------------------------
+frame_noisy = add_salt_and_pepper_noise(frame, salt_prob=0.02, pepper_prob=0.02)
+
+# -------------------------------
+# Display noisy image
+# -------------------------------
+plt.imshow(cv2.cvtColor(frame_noisy, cv2.COLOR_BGR2RGB))
+plt.title("Noisy Image")
+plt.axis('off')
+plt.show()
+
+# -------------------------------
+# Convert to AXI Format
+# -------------------------------
+h, w, _ = frame_noisy.shape
+data_size = h * w
+
+# Allocate AXI buffer (replace 'allocate' with your actual buffer function)
+input_buffer = allocate(shape=(data_size,), dtype=np.uint32)
+
+# Split channels
+B = frame_noisy[:, :, 0].astype(np.uint32)
+G = frame_noisy[:, :, 1].astype(np.uint32)
+R = frame_noisy[:, :, 2].astype(np.uint32)
+
+# Pack into 32-bit: [R | G | B | 0]
+packed = (R << 24) | (G << 16) | (B << 8)
+input_buffer[:] = packed.flatten()
+
+# Debug first 10 pixels
+print("\nFirst 10 AXI values:")
+for i in range(10):
+    print(f"Pixel {i}: {hex(int(input_buffer[i]))}")
+
+
+print("Image shape:", frame_noisy.shape)
+
+dma.sendchannel.transfer(input_buffer)
+
+
+
+output_buffer = allocate(shape=(data_size,), dtype=np.uint32)
+
+
+
+
+dma.recvchannel.transfer(output_buffer)
+
+dma.sendchannel.wait()
+
+
+dma.recvchannel.wait()
+
+print("DMA transfer done")
+
+
+
+
+for i in range(10):
+    print("Output:", hex(output_buffer[i]))
+
+gray_img = np.zeros((h, w), dtype=np.uint8)
+
+idx = 0
+for i in range(h):
+    for j in range(w):
+        gray_img[i, j] = output_buffer[idx] & 0xFF
+        idx += 1
+
+plt.imshow(gray_img, cmap='gray')
+plt.title("FPGA Grayscale Output")
+plt.axis('off')
+plt.show()
